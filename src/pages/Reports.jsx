@@ -1,17 +1,73 @@
-import { useMemo, useState } from 'react';
-import { Download, FileText, Layers } from 'lucide-react';
-import { categoryBreakdown, formatMoney } from '../lib/inventory.js';
-import { exportCategoryReportPDF, exportItemReportPDF, exportStockSheetPDF } from '../lib/pdf.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Download, FileText, Layers, TrendingUp, ShoppingCart, PackageCheck, DollarSign } from 'lucide-react';
+import { categoryBreakdown, formatMoney, formatDate } from '../lib/inventory.js';
+import { apiFetch } from '../lib/api.js';
+import { downloadFile } from '../lib/dataTransfer.js';
+import {
+  exportCategoryReportPDF,
+  exportItemReportPDF,
+  exportStockSheetPDF,
+  exportFinancialReportPDF,
+  exportSalesOrPurchasePDF,
+} from '../lib/pdf.js';
 import { useToast } from '../components/UI.jsx';
 
-export default function Reports({ products, transactions, categories, currency }) {
+export default function Reports({ products, transactions, categories, currency, businessName }) {
   const toast = useToast();
-  const [tab, setTab] = useState('category'); // 'category' | 'item'
+  const [tab, setTab] = useState('financial'); // 'financial' | 'sales' | 'purchase' | 'stock' | 'category' | 'item'
+  const [period, setPeriod] = useState('monthly');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [reportData, setReportData] = useState(null);
+  const [loading, setLoading] = useState(false);
+
   const [catFilter, setCatFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);
 
   const breakdown = useMemo(() => categoryBreakdown(products), [products]);
+
+  useEffect(() => {
+    if (['financial', 'sales', 'purchase', 'stock'].includes(tab)) {
+      fetchServerReport(tab, period, from, to);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, period]);
+
+  async function fetchServerReport(type = tab, p = period, f = from, t = to) {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        type,
+        period: p,
+        ...(f ? { from: f } : {}),
+        ...(t ? { to: t } : {}),
+      }).toString();
+      const res = await apiFetch(`/api/reports/generate?${qs}`);
+      setReportData(res);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function downloadServerCSV(type) {
+    try {
+      const qs = new URLSearchParams({
+        type,
+        period,
+        format: 'csv',
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      }).toString();
+      const csv = await apiFetch(`/api/reports/generate?${qs}`, { responseType: 'text' });
+      downloadFile(`stockgo-${type}-report.csv`, csv, 'text/csv');
+      toast(`${type.toUpperCase()} CSV downloaded`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
 
   const itemTransactions = useMemo(() => {
     if (!selectedItem) return [];
@@ -41,14 +97,39 @@ export default function Reports({ products, transactions, categories, currency }
       <div className="page-head">
         <div>
           <h1>Reports</h1>
-          <p className="page-sub">Category-wise and item-wise inventory reports</p>
+          <p className="page-sub">Generate, view and download Financial, Sales, Purchase, Stock, Category &amp; Item reports in PDF and CSV</p>
         </div>
         <div className="head-actions">
-          {tab === 'category' ? (
+          {tab === 'financial' && (
+            <>
+              <button className="btn btn-ghost" onClick={() => downloadServerCSV('financial')}><Download size={16} /> Profit CSV</button>
+              <button className="btn btn-primary" onClick={() => { exportFinancialReportPDF(reportData, currency, businessName); toast('Financial & Profit PDF downloaded'); }}>
+                <Download size={16} /> Financial PDF
+              </button>
+            </>
+          )}
+          {(tab === 'sales' || tab === 'purchase') && (
+            <>
+              <button className="btn btn-ghost" onClick={() => downloadServerCSV(tab)}><Download size={16} /> CSV</button>
+              <button className="btn btn-primary" onClick={() => { exportSalesOrPurchasePDF(reportData?.records || [], tab, currency, businessName); toast(`${tab} report PDF downloaded`); }}>
+                <Download size={16} /> PDF
+              </button>
+            </>
+          )}
+          {tab === 'stock' && (
+            <>
+              <button className="btn btn-ghost" onClick={() => downloadServerCSV('stock')}><Download size={16} /> Stock CSV</button>
+              <button className="btn btn-primary" onClick={() => { exportStockSheetPDF(products, categories, currency); toast('Stock valuation PDF downloaded'); }}>
+                <Download size={16} /> Stock PDF
+              </button>
+            </>
+          )}
+          {tab === 'category' && (
             <button className="btn btn-primary" onClick={() => { exportCategoryReportPDF(breakdown, products, currency); toast('Category report PDF downloaded'); }}>
               <Download size={16} /> Export PDF
             </button>
-          ) : (
+          )}
+          {tab === 'item' && (
             <button className="btn btn-ghost" onClick={() => { exportStockSheetPDF(filteredItems, categories, currency); toast('Stock sheet PDF downloaded'); }}>
               <Download size={16} /> Stock sheet PDF
             </button>
@@ -56,10 +137,130 @@ export default function Reports({ products, transactions, categories, currency }
         </div>
       </div>
 
-      <div className="tabs">
-        <button className={`tab ${tab === 'category' ? 'active' : ''}`} onClick={() => setTab('category')}><Layers size={16} /> Category Report</button>
-        <button className={`tab ${tab === 'item' ? 'active' : ''}`} onClick={() => setTab('item')}><FileText size={16} /> Item Report</button>
+      <div className="tabs" style={{ overflowX: 'auto' }}>
+        <button className={`tab ${tab === 'financial' ? 'active' : ''}`} onClick={() => setTab('financial')}><TrendingUp size={16} /> Financial &amp; Profit</button>
+        <button className={`tab ${tab === 'sales' ? 'active' : ''}`} onClick={() => setTab('sales')}><DollarSign size={16} /> Sales</button>
+        <button className={`tab ${tab === 'purchase' ? 'active' : ''}`} onClick={() => setTab('purchase')}><ShoppingCart size={16} /> Purchases</button>
+        <button className={`tab ${tab === 'stock' ? 'active' : ''}`} onClick={() => setTab('stock')}><PackageCheck size={16} /> Stock Report</button>
+        <button className={`tab ${tab === 'category' ? 'active' : ''}`} onClick={() => setTab('category')}><Layers size={16} /> Category</button>
+        <button className={`tab ${tab === 'item' ? 'active' : ''}`} onClick={() => setTab('item')}><FileText size={16} /> Item</button>
       </div>
+
+      {['financial', 'sales', 'purchase'].includes(tab) && (
+        <div className="filter-bar wrap">
+          <div className="period-pills">
+            {[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['all', 'All Time'], ['custom', 'Custom']].map(([id, label]) => (
+              <button key={id} type="button" className={`period-pill ${period === id ? 'active' : ''}`} onClick={() => setPeriod(id)}>{label}</button>
+            ))}
+          </div>
+          {period === 'custom' && (
+            <>
+              <label className="date-label">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+              <label className="date-label">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+              <button className="btn btn-primary btn-sm" onClick={() => fetchServerReport(tab, 'custom', from, to)}>Run</button>
+            </>
+          )}
+          {loading && <span className="cell-muted cell-small">Loading report...</span>}
+        </div>
+      )}
+
+      {tab === 'financial' && reportData?.summary && (
+        <div className="stack">
+          <div className="txn-summary">
+            <div className="txn-sum-card neutral"><span>Sales Revenue</span><strong>{formatMoney(reportData.summary.totalSalesRevenue, currency)}</strong></div>
+            <div className="txn-sum-card out"><span>COGS + OpEx</span><strong>{formatMoney(reportData.summary.cogs + reportData.summary.operatingExpenses, currency)}</strong></div>
+            <div className="txn-sum-card in"><span>Gross Profit</span><strong>{formatMoney(reportData.summary.grossProfit, currency)}</strong></div>
+            <div className="txn-sum-card in"><span>Net Profit (Actual)</span><strong>{formatMoney(reportData.summary.netProfit, currency)}</strong></div>
+          </div>
+          <div className="card">
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Period</th><th>Revenue</th><th>COGS</th><th>Gross Profit</th><th>Purchases</th><th>Op. Expenses</th><th>Net Profit</th></tr></thead>
+                <tbody>
+                  {(reportData.dateWiseSeries || []).map((r) => (
+                    <tr key={r.key}>
+                      <td className="cell-strong">{r.label}</td>
+                      <td>{formatMoney(r.salesRevenue, currency)}</td>
+                      <td className="cell-muted">{formatMoney(r.cogs, currency)}</td>
+                      <td className={r.grossProfit >= 0 ? 'cell-profit' : 'cell-loss'}>{formatMoney(r.grossProfit, currency)}</td>
+                      <td>{formatMoney(r.purchaseExpenses, currency)}</td>
+                      <td>{formatMoney(r.operatingExpenses, currency)}</td>
+                      <td className={r.netProfit >= 0 ? 'cell-profit' : 'cell-loss'}>{formatMoney(r.netProfit, currency)}</td>
+                    </tr>
+                  ))}
+                  {!(reportData.dateWiseSeries || []).length && <tr><td colSpan="7" className="empty-row">No financial records for this range</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(tab === 'sales' || tab === 'purchase') && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th>
+                  {tab === 'sales' && <><th>COGS</th><th>Gross Profit</th></>}
+                  <th>Paid</th><th>Due</th><th>Status</th><th>{tab === 'sales' ? 'Customer' : 'Supplier'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reportData?.records || []).map((r) => (
+                  <tr key={r.id}>
+                    <td className="cell-muted">{formatDate(r.date)}</td>
+                    <td className="cell-strong">{r.productName}</td>
+                    <td>{r.quantity} {r.unit}</td>
+                    <td>{formatMoney(r.rate, currency)}</td>
+                    <td className="cell-strong">{formatMoney(r.totalAmount, currency)}</td>
+                    {tab === 'sales' && (
+                      <>
+                        <td className="cell-muted">{formatMoney(r.cogs, currency)}</td>
+                        <td className={r.profit >= 0 ? 'cell-profit' : 'cell-loss'}>{formatMoney(r.profit, currency)}</td>
+                      </>
+                    )}
+                    <td>{formatMoney(r.paidAmount, currency)}</td>
+                    <td className={r.dueAmount > 0 ? 'cell-loss' : 'cell-muted'}>{formatMoney(r.dueAmount, currency)}</td>
+                    <td><span className={`pill ${r.paymentStatus === 'PAID' ? 'pill-ok' : 'pill-warn'}`}>{r.paymentStatus}</span></td>
+                    <td className="cell-muted">{r.counterparty || '-'}</td>
+                  </tr>
+                ))}
+                {!(reportData?.records || []).length && <tr><td colSpan={tab === 'sales' ? 11 : 9} className="empty-row">No records in this period</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'stock' && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Product</th><th>Category</th><th>Stock</th><th>Cost</th><th>Price</th><th>Stock Purchase Value</th><th>Retail Value</th><th>Potential Profit</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {(reportData?.records || []).map((r) => (
+                  <tr key={r.id}>
+                    <td className="cell-strong">{r.name}</td>
+                    <td><span className="chip">{r.category}</span></td>
+                    <td>{r.quantity} {r.unit}</td>
+                    <td>{formatMoney(r.purchasePrice, currency)}</td>
+                    <td>{formatMoney(r.sellingPrice, currency)}</td>
+                    <td className="cell-strong">{formatMoney(r.stockPurchaseValue, currency)}</td>
+                    <td>{formatMoney(r.stockRetailValue, currency)}</td>
+                    <td className="cell-profit">{formatMoney(r.potentialProfit, currency)}</td>
+                    <td><span className={`pill ${r.status === 'OK' ? 'pill-ok' : r.status === 'Low' ? 'pill-warn' : 'pill-danger'}`}>{r.status}</span></td>
+                  </tr>
+                ))}
+                {!(reportData?.records || []).length && <tr><td colSpan="9" className="empty-row">No stock items found</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {tab === 'category' && (
         <div className="card">

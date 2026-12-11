@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, Pencil, Trash2, X, FileSpreadsheet, ListPlus, Download } from 'lucide-react';
 import { UNITS } from '../lib/seed.js';
-import { saveProduct, deleteProduct, formatMoney, formatDate } from '../lib/inventory.js';
+import { saveProduct, saveProductsBulk, deleteProduct, formatMoney, formatDate } from '../lib/inventory.js';
 import { productsToCSV, downloadFile } from '../lib/dataTransfer.js';
 import { ConfirmDialog, useToast } from '../components/UI.jsx';
 
@@ -23,7 +23,7 @@ function validate(p, products, editingId) {
   return errors;
 }
 
-export default function Products({ products, categories, currency }) {
+export default function Products({ products, categories, currency, userRole = 'OWNER' }) {
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
@@ -36,6 +36,9 @@ export default function Products({ products, categories, currency }) {
   const [errors, setErrors] = useState({});
   const [confirm, setConfirm] = useState(null);
   const [sheet, setSheet] = useState([]);
+  const [saving, setSaving] = useState(false);
+
+  const canDelete = ['OWNER', 'MANAGER'].includes(userRole);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -80,7 +83,7 @@ export default function Products({ products, categories, currency }) {
 
   function openSheet() {
     if (sheet.length === 0) {
-      setSheet(categories.slice(0, 3).map((c) => ({ ...EMPTY, category: c })));
+      setSheet((categories.length ? categories.slice(0, 3) : ['General']).map((c) => ({ ...EMPTY, category: c })));
     }
     setMode('sheet');
     setErrors({});
@@ -91,11 +94,12 @@ export default function Products({ products, categories, currency }) {
     setErrors((e) => ({ ...e, [field]: undefined }));
   }
 
-  function submitApp(e) {
+  async function submitApp(e) {
     e.preventDefault();
     const errs = validate(form, products, editingId);
     if (Object.keys(errs).length) { setErrors(errs); toast('Please fix the highlighted fields', 'error'); return; }
-    const res = saveProduct({
+    setSaving(true);
+    const res = await saveProduct({
       ...form,
       id: editingId,
       name: form.name.trim(),
@@ -104,6 +108,7 @@ export default function Products({ products, categories, currency }) {
       quantity: Number(form.quantity),
       lowStockLimit: Number(form.lowStockLimit) || 0,
     });
+    setSaving(false);
     if (res.ok) {
       toast(editingId ? 'Product updated' : 'Product added');
       setMode(null);
@@ -112,10 +117,9 @@ export default function Products({ products, categories, currency }) {
     }
   }
 
-  function submitSheet() {
+  async function submitSheet() {
     const valid = sheet.filter((r) => r.name.trim());
     if (!valid.length) { toast('Add at least one row with a product name', 'error'); return; }
-    let saved = 0;
     const seen = new Set();
     for (const row of valid) {
       const errs = validate(row, products, null);
@@ -126,36 +130,39 @@ export default function Products({ products, categories, currency }) {
       }
       seen.add(row.name.trim().toLowerCase());
     }
-    valid.forEach((row) => {
-      saveProduct({
-        ...row,
-        id: null,
-        name: row.name.trim(),
-        purchasePrice: Number(row.purchasePrice),
-        sellingPrice: Number(row.sellingPrice),
-        quantity: Number(row.quantity),
-        lowStockLimit: Number(row.lowStockLimit) || 0,
-      });
-      saved += 1;
-    });
-    toast(`${saved} product${saved > 1 ? 's' : ''} added from sheet`);
-    setSheet([]);
-    setMode(null);
+    setSaving(true);
+    const res = await saveProductsBulk(valid.map((row) => ({
+      ...row,
+      name: row.name.trim(),
+      purchasePrice: Number(row.purchasePrice),
+      sellingPrice: Number(row.sellingPrice),
+      quantity: Number(row.quantity),
+      lowStockLimit: Number(row.lowStockLimit) || 0,
+    })));
+    setSaving(false);
+    if (res.ok) {
+      toast(`${res.count} product${res.count > 1 ? 's' : ''} added from sheet`);
+      setSheet([]);
+      setMode(null);
+    } else {
+      toast(res.error, 'error');
+    }
   }
 
   const setSheetCell = (i, field, value) => {
     setSheet((rows) => rows.map((r, idx) => (idx === i ? { ...r, [field]: value } : r)));
   };
-  const addSheetRow = () => setSheet((rows) => [...rows, { ...EMPTY, category: categories[0] || '' }]);
+  const addSheetRow = () => setSheet((rows) => [...rows, { ...EMPTY, category: categories[0] || 'General' }]);
   const removeSheetRow = (i) => setSheet((rows) => rows.filter((_, idx) => idx !== i));
 
   function askDelete(p) {
     setConfirm({
       title: 'Delete product?',
       message: `"${p.name}" and its stock record will be removed. Past transactions stay in history.`,
-      onConfirm: () => {
-        deleteProduct(p.id);
-        toast(`"${p.name}" deleted`);
+      onConfirm: async () => {
+        const res = await deleteProduct(p.id);
+        if (res.ok) toast(`"${p.name}" deleted`);
+        else toast(res.error, 'error');
         setConfirm(null);
       },
     });
@@ -240,7 +247,9 @@ export default function Products({ products, categories, currency }) {
                   <td>{stockStatus(p)}</td>
                   <td className="th-actions">
                     <button className="icon-btn" title="Edit" onClick={() => openAppForm(p)}><Pencil size={15} /></button>
-                    <button className="icon-btn icon-danger" title="Delete" onClick={() => askDelete(p)}><Trash2 size={15} /></button>
+                    {canDelete && (
+                      <button className="icon-btn icon-danger" title="Delete" onClick={() => askDelete(p)}><Trash2 size={15} /></button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -252,7 +261,6 @@ export default function Products({ products, categories, currency }) {
         </div>
       </div>
 
-      {/* App-style single product form */}
       {mode === 'app' && (
         <div className="modal-overlay" onClick={() => setMode(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -311,14 +319,13 @@ export default function Products({ products, categories, currency }) {
               </div>
               <div className="modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setMode(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">{editingId ? 'Save changes' : 'Add product'}</button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Save changes' : 'Add product'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Spreadsheet-style bulk entry */}
       {mode === 'sheet' && (
         <div className="modal-overlay" onClick={() => setMode(null)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
@@ -364,7 +371,7 @@ export default function Products({ products, categories, currency }) {
               <button type="button" className="btn btn-outline" onClick={addSheetRow}><ListPlus size={16} /> Add row</button>
               <div className="btn-row">
                 <button type="button" className="btn btn-ghost" onClick={() => setMode(null)}>Cancel</button>
-                <button type="button" className="btn btn-primary" onClick={submitSheet}>Save all products</button>
+                <button type="button" className="btn btn-primary" disabled={saving} onClick={submitSheet}>{saving ? 'Saving...' : 'Save all products'}</button>
               </div>
             </div>
           </div>

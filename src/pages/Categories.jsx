@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, X, Package } from 'lucide-react';
-import { addCategory, renameCategory, deleteCategory, computeStats, formatMoney } from '../lib/inventory.js';
+import { Plus, Pencil, Trash2, X, Package, Download } from 'lucide-react';
+import { addCategory, renameCategory, deleteCategory, formatMoney } from '../lib/inventory.js';
 import { ConfirmDialog, useToast } from '../components/UI.jsx';
 import { exportCategoryReportPDF } from '../lib/pdf.js';
-import { Download } from 'lucide-react';
 
-export default function Categories({ products, categories, currency, onNavigate }) {
+export default function Categories({ products, categories, currency, onNavigate, userRole = 'OWNER' }) {
   const toast = useToast();
   const [mode, setMode] = useState(null); // null | 'add' | 'edit'
   const [name, setName] = useState('');
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null);
+  const canManage = ['OWNER', 'MANAGER'].includes(userRole);
 
   const breakdown = useMemo(() => {
     const map = new Map();
@@ -26,9 +26,9 @@ export default function Categories({ products, categories, currency, onNavigate 
     return map;
   }, [products]);
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
-    const res = mode === 'add' ? addCategory(name) : renameCategory(editing, name);
+    const res = mode === 'add' ? await addCategory(name) : await renameCategory(editing, name);
     if (!res.ok) { setError(res.error); return; }
     toast(mode === 'add' ? 'Category added' : 'Category renamed');
     setMode(null);
@@ -40,8 +40,8 @@ export default function Categories({ products, categories, currency, onNavigate 
     setConfirm({
       title: `Delete "${cat}"?`,
       message: 'Only empty categories can be deleted. Move its products to another category first.',
-      onConfirm: () => {
-        const res = deleteCategory(cat);
+      onConfirm: async () => {
+        const res = await deleteCategory(cat);
         if (!res.ok) toast(res.error, 'error');
         else toast('Category deleted');
         setConfirm(null);
@@ -81,14 +81,16 @@ export default function Categories({ products, categories, currency, onNavigate 
             <div className="card cat-card" key={c}>
               <div className="cat-head">
                 <div className="cat-icon"><Package size={18} /></div>
-                <div className="cat-actions">
-                  <button className="icon-btn" title="Rename" onClick={() => { setMode('edit'); setEditing(c); setName(c); setError(''); }}>
-                    <Pencil size={15} />
-                  </button>
-                  <button className="icon-btn icon-danger" title="Delete" onClick={() => askDelete(c)}>
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                {canManage && (
+                  <div className="cat-actions">
+                    <button className="icon-btn" title="Rename" onClick={() => { setMode('edit'); setEditing(c); setName(c); setError(''); }}>
+                      <Pencil size={15} />
+                    </button>
+                    <button className="icon-btn icon-danger" title="Delete" onClick={() => askDelete(c)}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
               <h3>{c}</h3>
               <div className="cat-stats">

@@ -1,10 +1,11 @@
 import {
   LayoutDashboard, Package, Layers, ArrowDownToLine, ArrowUpFromLine,
-  FileBarChart, Settings, DatabaseBackup, Menu, X,
+  FileBarChart, Settings, DatabaseBackup, Menu, X, TrendingUp, LogOut,
 } from 'lucide-react';
 
 const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'analytics', label: 'Profit Analytics', icon: TrendingUp },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'categories', label: 'Categories', icon: Layers },
   { id: 'stock-in', label: 'Stock In', icon: ArrowDownToLine },
@@ -15,7 +16,7 @@ const NAV = [
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export default function Sidebar({ view, onNavigate, open, onClose, alertsCount }) {
+export default function Sidebar({ view, onNavigate, open, onClose, alertsCount, user, onLogout }) {
   return (
     <>
       <div className={`sidebar-backdrop ${open ? 'visible' : ''}`} onClick={onClose} />
@@ -24,7 +25,7 @@ export default function Sidebar({ view, onNavigate, open, onClose, alertsCount }
           <div className="brand-mark">SG</div>
           <div>
             <span className="brand-name">Stock. Go</span>
-            <span className="brand-sub">Inventory Manager</span>
+            <span className="brand-sub">Inventory &amp; Profit</span>
           </div>
           <button className="sidebar-close" onClick={onClose} aria-label="Close menu"><X size={20} /></button>
         </div>
@@ -41,9 +42,16 @@ export default function Sidebar({ view, onNavigate, open, onClose, alertsCount }
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <span className="offline-dot" />
-          Works offline · Data stored on this device
+        <div className="sidebar-foot" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <span className="offline-dot" />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {user?.role || 'OWNER'} · PostgreSQL
+            </span>
+          </div>
+          <button className="icon-btn" style={{ color: '#dbe7f3' }} title="Sign out" onClick={onLogout}>
+            <LogOut size={15} />
+          </button>
         </div>
       </aside>
       <button className="mobile-menu-btn" onClick={() => onNavigate('__toggle')} aria-label="Open menu">

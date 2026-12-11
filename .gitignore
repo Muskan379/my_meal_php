@@ -8,6 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+server/node_modules
 dist
 dist-ssr
 *.local
@@ -17,7 +18,10 @@ coverage
 # Environment variables
 .env
 .env.*
+server/.env
+server/.env.*
 !.env.example
+!server/.env.example
 
 # Editor directories and files
 .vscode/*

@@ -1,56 +1,33 @@
 import { useEffect, useState } from 'react';
-import { read, subscribe, KEYS } from './storage.js';
-import { seedIfNeeded, DEFAULT_CATEGORIES } from './seed.js';
+import { getStoreState, subscribeStore } from './store.js';
 
-let bootstrapped = null;
-function bootstrap() {
-  if (!bootstrapped) bootstrapped = seedIfNeeded();
-  return bootstrapped;
+export function useStoreSnapshot() {
+  const [snap, setSnap] = useState(() => ({ ...getStoreState() }));
+
+  useEffect(() => {
+    setSnap({ ...getStoreState() });
+    return subscribeStore((next) => setSnap({ ...next }));
+  }, []);
+
+  return snap;
 }
 
 export function useCollection(key) {
-  bootstrap();
-  const [items, setItems] = useState(() => read(key, []));
-
-  useEffect(() => {
-    setItems(read(key, []));
-    const unsub = subscribe((changed) => {
-      if (changed === key) setItems(read(key, []));
-    });
-    return unsub;
-  }, [key]);
-
-  return items;
+  const snap = useStoreSnapshot();
+  return snap[key] || [];
 }
 
 export function useSettings() {
-  bootstrap();
-  const [settings, setSettings] = useState(() =>
-    read(KEYS.settings, { businessName: 'Stock. Go', currency: '$', lowStockGlobal: 10, ownerName: 'Store Owner' }),
-  );
-
-  useEffect(() => {
-    const unsub = subscribe((changed) => {
-      if (changed === KEYS.settings) {
-        setSettings(read(KEYS.settings, { businessName: 'Stock. Go', currency: '$', lowStockGlobal: 10 }));
-      }
-    });
-    return unsub;
-  }, []);
-
-  return settings;
+  const snap = useStoreSnapshot();
+  return snap.settings || { businessName: 'Stock. Go', currency: '$', lowStockGlobal: 10, ownerName: '' };
 }
 
 export function useCategories() {
-  bootstrap();
-  const [cats, setCats] = useState(() => read(KEYS.categories, DEFAULT_CATEGORIES));
+  const snap = useStoreSnapshot();
+  return snap.categories || [];
+}
 
-  useEffect(() => {
-    const unsub = subscribe((changed) => {
-      if (changed === KEYS.categories) setCats(read(KEYS.categories, DEFAULT_CATEGORIES));
-    });
-    return unsub;
-  }, []);
-
-  return cats;
+export function useAnalyticsState() {
+  const snap = useStoreSnapshot();
+  return snap.analytics;
 }

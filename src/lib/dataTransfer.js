@@ -1,5 +1,5 @@
-import { read, write, KEYS } from './storage.js';
-import { getProducts, saveProduct, addCategory } from './inventory.js';
+import { apiFetch } from './api.js';
+import { refreshAllData } from './inventory.js';
 
 function parseCSVLine(line) {
   const out = [];
@@ -32,7 +32,7 @@ export function productsToCSV(products) {
 }
 
 export function transactionsToCSV(txns) {
-  const header = ['date', 'type', 'productName', 'quantity', 'unit', 'rate', 'reference', 'note'];
+  const header = ['date', 'type', 'productName', 'quantity', 'unit', 'rate', 'totalAmount', 'paidAmount', 'dueAmount', 'paymentStatus', 'counterparty', 'reference', 'note'];
   const rows = txns.map((t) =>
     header.map((h) => {
       const val = String(t[h] ?? '');
@@ -77,12 +77,12 @@ export function parseProductsCSV(text) {
     products.push({
       name,
       sku: skuI !== -1 ? cells[skuI] || '' : '',
-      category: catI !== -1 && cells[catI] ? cells[catI] : 'Uncategorised',
+      category: catI !== -1 && cells[catI] ? cells[catI] : 'General',
       unit: unitI !== -1 && cells[unitI] ? cells[unitI] : 'Piece',
-      purchasePrice: num(ppI, 0),
-      sellingPrice: num(spI, 0),
-      quantity: num(qtyI, 0),
-      lowStockLimit: num(lowI, 5),
+      purchasePrice: Math.max(0, num(ppI, 0)),
+      sellingPrice: Math.max(0, num(spI, 0)),
+      quantity: Math.max(0, Math.floor(num(qtyI, 0))),
+      lowStockLimit: Math.max(0, Math.floor(num(lowI, 5))),
       supplier: supI !== -1 ? cells[supI] || '' : '',
       notes: notesI !== -1 ? cells[notesI] || '' : '',
     });
@@ -90,40 +90,21 @@ export function parseProductsCSV(text) {
   return { ok: true, products, errors };
 }
 
-export function importProducts(products) {
-  let added = 0;
-  let updated = 0;
-  products.forEach((p) => {
-    const existing = getProducts().find((e) => e.name.toLowerCase() === p.name.toLowerCase());
-    if (existing) {
-      saveProduct({ ...existing, ...p, id: existing.id });
-      updated += 1;
-    } else {
-      if (p.category) {
-        const res = addCategory(p.category);
-        if (!res.ok && res.error !== 'This category already exists.') return;
-      }
-      saveProduct(p);
-      added += 1;
-    }
-  });
-  return { added, updated };
+export async function importProducts(products) {
+  try {
+    const res = await apiFetch('/api/backup/import-products', {
+      method: 'POST',
+      body: JSON.stringify({ products }),
+    });
+    await refreshAllData();
+    return { ok: true, added: res.added, updated: res.updated };
+  } catch (err) {
+    return { ok: false, error: err.message, added: 0, updated: 0 };
+  }
 }
 
-/* ---------- backup / restore ---------- */
-
-export function createBackup() {
-  return {
-    app: 'Stock. Go',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    data: {
-      products: read(KEYS.products, []),
-      categories: read(KEYS.categories, []),
-      transactions: read(KEYS.transactions, []),
-      settings: read(KEYS.settings, {}),
-    },
-  };
+export async function createBackup() {
+  return apiFetch('/api/backup/export');
 }
 
 export function downloadFile(filename, content, mime) {
@@ -138,7 +119,7 @@ export function downloadFile(filename, content, mime) {
   URL.revokeObjectURL(url);
 }
 
-export function restoreBackup(jsonText) {
+export async function restoreBackup(jsonText) {
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
@@ -149,16 +130,24 @@ export function restoreBackup(jsonText) {
   if (!d || !Array.isArray(d.products)) {
     return { ok: false, error: 'This file is not a Stock. Go backup file.' };
   }
-  write(KEYS.products, d.products);
-  write(KEYS.categories, Array.isArray(d.categories) ? d.categories : []);
-  write(KEYS.transactions, Array.isArray(d.transactions) ? d.transactions : []);
-  if (d.settings) write(KEYS.settings, d.settings);
-  return { ok: true, products: d.products.length, transactions: (d.transactions || []).length };
+  try {
+    const res = await apiFetch('/api/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify(parsed),
+    });
+    await refreshAllData();
+    return { ok: true, products: res.products, transactions: res.transactions, expenses: res.expenses };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }
 
-export function resetAllData() {
-  write(KEYS.products, []);
-  write(KEYS.transactions, []);
-  write(KEYS.categories, ['General']);
-  write(KEYS.seeded, true);
+export async function resetAllData() {
+  try {
+    await apiFetch('/api/backup/reset', { method: 'POST' });
+    await refreshAllData();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }

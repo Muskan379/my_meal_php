@@ -11,6 +11,8 @@ export default function StockMove({ products, transactions, currency, defaultTyp
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState('');
   const [rate, setRate] = useState('');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [counterparty, setCounterparty] = useState('');
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -33,9 +35,13 @@ export default function StockMove({ products, transactions, currency, defaultTyp
     setSelected(p);
     setSearch(p.name);
     setRate(type === 'in' ? String(p.purchasePrice) : String(p.sellingPrice));
+    setCounterparty(type === 'in' ? (p.supplier || '') : '');
     setQuantity('');
+    setPaidAmount('');
     setError('');
   }
+
+  const lineTotal = quantity && rate ? Number(quantity) * Number(rate) : 0;
 
   function submit(e) {
     e.preventDefault();
@@ -46,15 +52,22 @@ export default function StockMove({ products, transactions, currency, defaultTyp
       setError(`Only ${selected.quantity} ${selected.unit}(s) available`);
       return;
     }
+    const effectivePaid = paidAmount === '' ? lineTotal : Number(paidAmount);
+    if (effectivePaid < 0 || effectivePaid > lineTotal + 0.001) {
+      setError('Paid amount must be between 0 and line total');
+      return;
+    }
     setConfirm({
       title: `${type === 'in' ? 'Record stock in' : 'Record stock out'}?`,
-      message: `${qty} × ${selected.name} will be ${type === 'in' ? 'added to' : 'removed from'} inventory at ${formatMoney(rate || 0, currency)} each.`,
-      onConfirm: () => {
-        const res = stockMove({
+      message: `${qty} × ${selected.name} will be ${type === 'in' ? 'added to' : 'removed from'} inventory at ${formatMoney(rate || 0, currency)} each (Total ${formatMoney(lineTotal, currency)}, Paid ${formatMoney(effectivePaid, currency)}).`,
+      onConfirm: async () => {
+        const res = await stockMove({
           type,
           productId: selected.id,
           quantity: qty,
           rate,
+          paidAmount: paidAmount === '' ? lineTotal : Number(paidAmount),
+          counterparty,
           reference,
           note,
         });
@@ -65,6 +78,8 @@ export default function StockMove({ products, transactions, currency, defaultTyp
         setSearch('');
         setQuantity('');
         setRate('');
+        setPaidAmount('');
+        setCounterparty('');
         setReference('');
         setNote('');
         setError('');
@@ -79,7 +94,7 @@ export default function StockMove({ products, transactions, currency, defaultTyp
       <div className="page-head">
         <div>
           <h1>{isIn ? 'Stock In' : 'Stock Out'}</h1>
-          <p className="page-sub">{isIn ? 'Record goods received from suppliers' : 'Record goods sold or issued'}</p>
+          <p className="page-sub">{isIn ? 'Record goods purchased / received from suppliers' : 'Record goods sold or issued to customers'}</p>
         </div>
         <div className="type-toggle">
           <button className={`toggle-btn ${isIn ? 'active-in' : ''}`} onClick={() => { setType('in'); if (selected) setRate(String(selected.purchasePrice)); }}>
@@ -145,6 +160,19 @@ export default function StockMove({ products, transactions, currency, defaultTyp
                 <input type="number" step="0.01" min="0" value={rate} onChange={(e) => setRate(e.target.value)} />
               </div>
               <div className="field">
+                <label>Amount paid ({currency}) — blank = full</label>
+                <input
+                  type="number" step="0.01" min="0"
+                  value={paidAmount}
+                  onChange={(e) => { setPaidAmount(e.target.value); setError(''); }}
+                  placeholder={lineTotal ? lineTotal.toFixed(2) : 'Full payment'}
+                />
+              </div>
+              <div className="field">
+                <label>{isIn ? 'Supplier name' : 'Customer name'}</label>
+                <input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} placeholder={isIn ? 'Optional supplier' : 'Optional customer'} />
+              </div>
+              <div className="field">
                 <label>{isIn ? 'Purchase order / bill no.' : 'Invoice / receipt no.'}</label>
                 <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional reference" />
               </div>
@@ -153,10 +181,14 @@ export default function StockMove({ products, transactions, currency, defaultTyp
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note" />
               </div>
             </div>
+            {error && selected && <p className="error-msg" style={{ marginTop: 8 }}>{error}</p>}
             {quantity && rate && selected && (
               <div className="total-strip">
                 <Info size={16} />
-                Line total: <strong>{formatMoney(Number(quantity) * Number(rate), currency)}</strong>
+                Line total: <strong>{formatMoney(lineTotal, currency)}</strong>
+                {paidAmount !== '' && Number(paidAmount) < lineTotal && (
+                  <span className="cell-muted"> · due: {formatMoney(lineTotal - Number(paidAmount), currency)}</span>
+                )}
                 {type === 'out' && <span className="cell-muted"> · new stock: {selected.quantity - Number(quantity)} {selected.unit}</span>}
                 {type === 'in' && <span className="cell-muted"> · new stock: {selected.quantity + Number(quantity)} {selected.unit}</span>}
               </div>
@@ -172,13 +204,13 @@ export default function StockMove({ products, transactions, currency, defaultTyp
       </div>
 
       {selected && (
-        <div className="card">
+        <div className="card" style={{ marginTop: 18 }}>
           <div className="card-head">
             <h2><History size={16} /> Recent history: {selected.name}</h2>
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Type</th><th>Qty</th><th>Rate</th><th>Reference</th></tr></thead>
+              <thead><tr><th>Date</th><th>Type</th><th>Qty</th><th>Rate</th><th>Status</th><th>Reference</th></tr></thead>
               <tbody>
                 {productHistory.map((t) => (
                   <tr key={t.id}>
@@ -186,10 +218,11 @@ export default function StockMove({ products, transactions, currency, defaultTyp
                     <td><span className={`pill ${t.type === 'in' ? 'pill-in' : 'pill-out'}`}>{t.type === 'in' ? 'In' : 'Out'}</span></td>
                     <td>{t.quantity} {t.unit}</td>
                     <td>{formatMoney(t.rate, currency)}</td>
+                    <td><span className={`pill ${t.paymentStatus === 'PAID' ? 'pill-ok' : 'pill-warn'}`}>{t.paymentStatus || 'PAID'}</span></td>
                     <td className="cell-muted">{t.reference}</td>
                   </tr>
                 ))}
-                {productHistory.length === 0 && <tr><td colSpan="5" className="empty-row">No history for this product yet</td></tr>}
+                {productHistory.length === 0 && <tr><td colSpan="6" className="empty-row">No history for this product yet</td></tr>}
               </tbody>
             </table>
           </div>

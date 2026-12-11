@@ -8,12 +8,14 @@ import {
 } from '../lib/dataTransfer.js';
 import { ConfirmDialog, useToast } from '../components/UI.jsx';
 
-export default function DataBackup({ products, transactions, categories }) {
+export default function DataBackup({ products, transactions, categories, userRole = 'OWNER' }) {
   const toast = useToast();
   const csvInputRef = useRef(null);
   const backupInputRef = useRef(null);
   const [csvResult, setCsvResult] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const isOwner = userRole === 'OWNER';
+  const canManage = ['OWNER', 'MANAGER'].includes(userRole);
 
   function onCSVFile(e) {
     const file = e.target.files?.[0];
@@ -29,11 +31,15 @@ export default function DataBackup({ products, transactions, categories }) {
     e.target.value = '';
   }
 
-  function runImport() {
+  async function runImport() {
     if (!csvResult?.products?.length) return;
-    const { added, updated } = importProducts(csvResult.products);
-    toast(`${added} new products added, ${updated} existing updated`);
-    setCsvResult(null);
+    const res = await importProducts(csvResult.products);
+    if (res.ok) {
+      toast(`${res.added} new products added, ${res.updated} existing updated`);
+      setCsvResult(null);
+    } else {
+      toast(res.error || 'Import failed', 'error');
+    }
   }
 
   function onBackupFile(e) {
@@ -42,11 +48,11 @@ export default function DataBackup({ products, transactions, categories }) {
     const reader = new FileReader();
     reader.onload = () => {
       setConfirm({
-        title: 'Restore backup?',
-        message: 'All current products, categories and transactions will be REPLACED with the backup file contents.',
+        title: 'Restore database backup?',
+        message: 'All current products, categories, transactions and expenses in your business database will be REPLACED with the backup file contents.',
         confirmLabel: 'Restore',
-        onConfirm: () => {
-          const res = restoreBackup(String(reader.result));
+        onConfirm: async () => {
+          const res = await restoreBackup(String(reader.result));
           if (res.ok) toast(`Restored ${res.products} products, ${res.transactions} transactions`);
           else toast(res.error, 'error');
           setConfirm(null);
@@ -57,9 +63,14 @@ export default function DataBackup({ products, transactions, categories }) {
     e.target.value = '';
   }
 
-  function downloadBackup() {
-    downloadFile(`stockgo-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(createBackup(), null, 2), 'application/json');
-    toast('Backup file downloaded');
+  async function downloadBackup() {
+    try {
+      const data = await createBackup();
+      downloadFile(`stockgo-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json');
+      toast('Database backup downloaded');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   }
 
   return (
@@ -67,7 +78,7 @@ export default function DataBackup({ products, transactions, categories }) {
       <div className="page-head">
         <div>
           <h1>Backup &amp; Data</h1>
-          <p className="page-sub">Import, export and safeguard your inventory data</p>
+          <p className="page-sub">Import, export and safeguard your PostgreSQL business data</p>
         </div>
       </div>
 
@@ -78,7 +89,7 @@ export default function DataBackup({ products, transactions, categories }) {
           <p>Bulk-add or update products from a spreadsheet. Columns: name, sku, category, unit, purchasePrice, sellingPrice, quantity, lowStockLimit, supplier.</p>
           <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={onCSVFile} />
           <div className="btn-row">
-            <button className="btn btn-primary" onClick={() => csvInputRef.current?.click()}><Upload size={16} /> Choose CSV file</button>
+            <button className="btn btn-primary" disabled={!canManage} onClick={() => csvInputRef.current?.click()}><Upload size={16} /> Choose CSV file</button>
             <button
               className="btn btn-outline"
               onClick={() => { downloadFile('stockgo-product-template.csv', productsToCSV([{ name: 'Sample Product', sku: 'SKU001', category: 'Groceries', unit: 'Piece', purchasePrice: '1.00', sellingPrice: '1.50', quantity: '10', lowStockLimit: '3', supplier: '', notes: '' }]), 'text/csv'); }}
@@ -120,27 +131,35 @@ export default function DataBackup({ products, transactions, categories }) {
 
         <div className="card data-card">
           <div className="data-icon"><DatabaseBackup size={20} /></div>
-          <h3>Full Backup &amp; Restore</h3>
-          <p>Save everything (products, categories, transactions, settings) to a single file, or restore from a previous backup.</p>
+          <h3>Database Backup &amp; Restore</h3>
+          <p>Save your entire isolated business database (products, categories, transactions, payments, expenses, settings) to JSON, or restore atomically.</p>
           <input ref={backupInputRef} type="file" accept=".json,application/json" hidden onChange={onBackupFile} />
           <div className="btn-row">
-            <button className="btn btn-primary" onClick={downloadBackup}><Download size={16} /> Download backup</button>
-            <button className="btn btn-outline" onClick={() => backupInputRef.current?.click()}><Upload size={16} /> Restore from file</button>
+            <button className="btn btn-primary" disabled={!canManage} onClick={downloadBackup}><Download size={16} /> Download backup</button>
+            <button className="btn btn-outline" disabled={!isOwner} title={!isOwner ? 'Only business owners can restore backups' : ''} onClick={() => backupInputRef.current?.click()}>
+              <Upload size={16} /> Restore from file
+            </button>
           </div>
-          <span className="cell-muted cell-small">Last exported: {new Date().toLocaleDateString()}</span>
+          {!isOwner && <span className="cell-muted cell-small">Note: Only the Business Owner can perform a full database restore.</span>}
         </div>
 
         <div className="card data-card danger-zone">
           <div className="data-icon danger"><ShieldAlert size={20} /></div>
-          <h3>Reset Data</h3>
-          <p>Clear all products and transactions and start with an empty inventory. This cannot be undone — download a backup first.</p>
+          <h3>Reset Business Data</h3>
+          <p>Clear all products, transactions and expenses for this business and start fresh. Only the Business Owner can perform this action.</p>
           <button
             className="btn btn-danger"
+            disabled={!isOwner}
             onClick={() => setConfirm({
-              title: 'Reset all data?',
-              message: 'Every product and transaction will be permanently deleted from this device. Consider downloading a backup first.',
+              title: 'Reset all business data?',
+              message: 'Every product, transaction, payment and expense for your business will be permanently deleted from PostgreSQL. Download a backup first.',
               confirmLabel: 'Delete everything',
-              onConfirm: () => { resetAllData(); toast('All data cleared', 'info'); setConfirm(null); },
+              onConfirm: async () => {
+                const res = await resetAllData();
+                if (res.ok) toast('All business data cleared', 'info');
+                else toast(res.error, 'error');
+                setConfirm(null);
+              },
             })}
           >
             <Trash2 size={16} /> Reset all data

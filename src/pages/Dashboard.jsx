@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Package, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, TrendingUp,
-  Wallet, Boxes, Download,
+  Wallet, Boxes, Download, DollarSign, PiggyBank, AlertCircle,
 } from 'lucide-react';
 import { BarChart, DonutChart, MiniSparkline } from '../components/Charts.jsx';
 import {
@@ -24,20 +24,26 @@ function StatCard({ icon: Icon, label, value, sub, tone = 'blue' }) {
   );
 }
 
-export default function Dashboard({ products, transactions, currency, onNavigate }) {
+export default function Dashboard({ products, transactions, analytics, currency, onNavigate }) {
   const toast = useToast();
   const stats = useMemo(() => computeStats(products, transactions), [products, transactions]);
   const recent = useMemo(() => recentTransactions(transactions, 8), [transactions]);
   const daily = useMemo(() => dailyMovement(transactions, 14), [transactions]);
   const breakdown = useMemo(() => categoryBreakdown(products), [products]);
   const top = useMemo(() => topSelling(transactions, 5), [transactions]);
+  const fin = analytics?.summary;
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p className="page-sub">Live overview of your inventory</p>
+          <p className="page-sub">Live overview of your inventory and business profit</p>
+        </div>
+        <div className="head-actions">
+          <button className="btn btn-outline" onClick={() => onNavigate('analytics')}>
+            <TrendingUp size={16} /> Profit Analytics
+          </button>
         </div>
       </div>
 
@@ -49,6 +55,39 @@ export default function Dashboard({ products, transactions, currency, onNavigate
         <StatCard icon={AlertTriangle} label="Low Stock" value={stats.lowStock.length} sub={`${stats.outOfStock.length} out of stock`} tone="red" />
         <StatCard icon={TrendingUp} label="Potential Profit" value={formatMoney(stats.potentialProfit, currency)} sub="If all stock sells" tone="violet" />
       </div>
+
+      {fin && (
+        <div className="stat-grid" style={{ marginTop: 14 }}>
+          <StatCard
+            icon={DollarSign}
+            label="Sales Revenue (this month)"
+            value={formatMoney(fin.totalSalesRevenue, currency)}
+            sub={`COGS ${formatMoney(fin.cogs, currency)}`}
+            tone="blue"
+          />
+          <StatCard
+            icon={TrendingUp}
+            label="Gross Profit (this month)"
+            value={formatMoney(fin.grossProfit, currency)}
+            sub={`${fin.grossMarginPct.toFixed(1)}% gross margin`}
+            tone="teal"
+          />
+          <StatCard
+            icon={PiggyBank}
+            label="Actual Net Profit"
+            value={formatMoney(fin.netProfit, currency)}
+            sub={`After ${formatMoney(fin.operatingExpenses, currency)} expenses`}
+            tone={fin.netProfit >= 0 ? 'green' : 'red'}
+          />
+          <StatCard
+            icon={AlertCircle}
+            label="Outstanding Payments"
+            value={formatMoney(fin.totalOutstanding, currency)}
+            sub={`Recv ${formatMoney(fin.outstandingReceivables, currency)} · Pay ${formatMoney(fin.outstandingPayables, currency)}`}
+            tone="orange"
+          />
+        </div>
+      )}
 
       {stats.alerts.length > 0 && (
         <div className="alert-banner">
