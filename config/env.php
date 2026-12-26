@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+
+function loadDotEnv(string $path): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        return;
+    }
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '' || str_starts_with($trimmed, '#')) {
+            continue;
+        }
+        $pos = strpos($trimmed, '=');
+        if ($pos === false) {
+            continue;
+        }
+        $key = trim(substr($trimmed, 0, $pos));
+        $val = trim(substr($trimmed, $pos + 1));
+        if ((str_starts_with($val, '"') && str_ends_with($val, '"')) ||
+            (str_starts_with($val, "'") && str_ends_with($val, "'"))) {
+            $val = substr($val, 1, -1);
+        }
+        if ($key !== '' && getenv($key) === false) {
+            putenv("$key=$val");
+            $_ENV[$key] = $val;
+        }
+    }
+}
+
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+
+function envVal(string $key, string $default = ''): string
+{
+    $v = getenv($key);
+    if ($v !== false && $v !== '') {
+        return (string)$v;
+    }
+    return isset($_ENV[$key]) && $_ENV[$key] !== '' ? (string)$_ENV[$key] : $default;
+}
+
+return [
+    'appEnv' => envVal('APP_ENV', 'development'),
+    'appUrl' => rtrim(envVal('APP_URL', 'http://localhost:8000'), '/'),
+    'appSecret' => envVal('APP_SECRET', 'stockgo-dev-secret-change-in-production-min-32-chars'),
+    'sessionTtlHours' => max(1, (int)envVal('SESSION_TTL_HOURS', '168')),
+    'mongoUri' => envVal('MONGO_URI', 'mongodb://127.0.0.1:27017'),
+    'mongoDb' => envVal('MONGO_DB', 'stockgo'),
+    'smtp' => [
+        'host' => envVal('SMTP_HOST', ''),
+        'port' => (int)envVal('SMTP_PORT', '587'),
+        'secure' => strtolower(envVal('SMTP_SECURE', 'false')) === 'true',
+        'user' => envVal('SMTP_USER', ''),
+        'pass' => envVal('SMTP_PASS', ''),
+        'from' => envVal('SMTP_FROM', 'Stock. Go <no-reply@stockgo.local>'),
+    ],
+];
