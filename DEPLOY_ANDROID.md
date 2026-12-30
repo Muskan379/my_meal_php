@@ -31,6 +31,9 @@ StockGo is now ready with:
    - `SMTP_USER` = your Gmail address
    - `SMTP_PASS` = your 16-character Google App Password (no spaces)
    - `SMTP_FROM` = `StockGo <your-gmail@gmail.com>`
+   - **Important for Render Free Tier (Email OTP):** Render Free instances block outbound SMTP ports (`25`, `465`, `587`). To deliver real 6-digit OTP emails on Render Free Tier, either:
+     - Add **`BREVO_API_KEY`** from a free **Brevo** account (`brevo.com`, 300 emails/day via HTTPS port 443; verify your Gmail as Sender), **OR**
+     - Temporarily set **`ALLOW_OTP_PREVIEW`** = `true` in Render Environment Variables to display the 6-digit OTP on screen when SMTP is blocked.
 4. Wait for deploy to succeed and check `https://your-service-name.onrender.com/api/health` -> returns `{"status":"ok","db":"connected","engine":"mongodb"}`.
 
 ---

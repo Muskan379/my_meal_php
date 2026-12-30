@@ -12,26 +12,43 @@ final class Mailer
         $devToken = $params['devToken'] ?? null;
         $devLink = $params['devLink'] ?? null;
 
+        $fromAddress = (string)($config['smtp']['from'] ?? 'StockGo <no-reply@stockgo.local>');
+        $mailApi = $config['mailApi'] ?? [];
         $smtp = $config['smtp'];
-        if (!empty($smtp['host']) && !empty($smtp['user']) && !empty($smtp['pass'])) {
-            try {
+        $allowPreview = ($config['appEnv'] ?? 'development') !== 'production' || !empty($config['allowOtpPreview']);
+
+        try {
+            if (!empty($mailApi['brevoKey'])) {
+                self::sendBrevo((string)$mailApi['brevoKey'], $fromAddress, $to, $subject, $text, $html);
+                return ['delivered' => true];
+            }
+            if (!empty($mailApi['resendKey'])) {
+                self::sendResend((string)$mailApi['resendKey'], $fromAddress, $to, $subject, $text, $html);
+                return ['delivered' => true];
+            }
+            if (!empty($mailApi['webhookUrl'])) {
+                self::sendWebhook((string)$mailApi['webhookUrl'], $fromAddress, $to, $subject, $text, $html);
+                return ['delivered' => true];
+            }
+            if (!empty($smtp['host']) && !empty($smtp['user']) && !empty($smtp['pass'])) {
                 self::sendSmtp($smtp, $to, $subject, $text, $html);
                 return ['delivered' => true];
-            } catch (Throwable $err) {
-                if (($config['appEnv'] ?? 'development') === 'production') {
-                    throw $err;
-                }
-                error_log('[Stock. Go Mailer - SMTP Warning] ' . $err->getMessage() . '. Falling back to dev preview.');
+            }
+        } catch (Throwable $err) {
+            error_log('[StockGo Mailer Warning] ' . $err->getMessage());
+            if (!$allowPreview) {
+                $msg = 'Email delivery failed (' . $err->getMessage() . '). On Render Free Tier outbound SMTP is blocked — set BREVO_API_KEY (HTTPS port 443) or ALLOW_OTP_PREVIEW=true in Render Environment Variables.';
+                throw class_exists('AppError') ? new AppError(502, $msg) : new RuntimeException($msg);
             }
         }
 
-        error_log("[Stock. Go Mailer - Dev Mode] To: $to | Subject: $subject");
+        error_log("[StockGo Mailer - Preview Mode] To: $to | Subject: $subject");
         if ($devLink) {
-            error_log("[Stock. Go Mailer - Dev Link] $devLink");
+            error_log("[StockGo Mailer - Dev Link] $devLink");
         }
 
         $out = ['delivered' => false];
-        if (($config['appEnv'] ?? 'development') !== 'production') {
+        if ($allowPreview) {
             if ($devToken !== null) {
                 $out['devToken'] = $devToken;
             }
@@ -40,6 +57,83 @@ final class Mailer
             }
         }
         return $out;
+    }
+
+    private static function parseSender(string $fromAddress): array
+    {
+        if (preg_match('/^(.*?)<([^>]+)>$/', trim($fromAddress), $m)) {
+            $name = trim($m[1], " \t\n\r\0\x0B\"'");
+            return ['name' => $name !== '' ? $name : 'StockGo', 'email' => trim($m[2])];
+        }
+        return ['name' => 'StockGo', 'email' => trim($fromAddress)];
+    }
+
+    private static function httpPostJson(string $url, array $headers, array $payload): array
+    {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers));
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        $body = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        if ($body === false) {
+            throw new RuntimeException("HTTPS mail request failed: $err");
+        }
+        return ['status' => $status, 'body' => (string)$body];
+    }
+
+    private static function sendBrevo(string $apiKey, string $fromAddress, string $to, string $subject, string $text, string $html): void
+    {
+        $sender = self::parseSender($fromAddress);
+        $res = self::httpPostJson(
+            'https://api.brevo.com/v3/smtp/email',
+            ['api-key: ' . $apiKey],
+            [
+                'sender' => ['name' => $sender['name'], 'email' => $sender['email']],
+                'to' => [['email' => $to]],
+                'subject' => $subject,
+                'textContent' => $text,
+                'htmlContent' => $html,
+            ]
+        );
+        if ($res['status'] < 200 || $res['status'] >= 300) {
+            throw new RuntimeException('Brevo API error HTTP ' . $res['status'] . ': ' . $res['body']);
+        }
+    }
+
+    private static function sendResend(string $apiKey, string $fromAddress, string $to, string $subject, string $text, string $html): void
+    {
+        $res = self::httpPostJson(
+            'https://api.resend.com/emails',
+            ['Authorization: Bearer ' . $apiKey],
+            [
+                'from' => $fromAddress,
+                'to' => [$to],
+                'subject' => $subject,
+                'text' => $text,
+                'html' => $html,
+            ]
+        );
+        if ($res['status'] < 200 || $res['status'] >= 300) {
+            throw new RuntimeException('Resend API error HTTP ' . $res['status'] . ': ' . $res['body']);
+        }
+    }
+
+    private static function sendWebhook(string $url, string $fromAddress, string $to, string $subject, string $text, string $html): void
+    {
+        $res = self::httpPostJson($url, [], [
+            'from' => $fromAddress,
+            'to' => $to,
+            'subject' => $subject,
+            'text' => $text,
+            'html' => $html,
+        ]);
+        if ($res['status'] < 200 || $res['status'] >= 300) {
+            throw new RuntimeException('Mail webhook error HTTP ' . $res['status']);
+        }
     }
 
     private static function sendSmtp(array $smtp, string $to, string $subject, string $text, string $html): void

@@ -52,14 +52,20 @@ return [
     'appUrl' => rtrim(envVal('APP_URL', 'http://localhost:8000'), '/'),
     'appSecret' => envVal('APP_SECRET', 'stockgo-dev-secret-change-in-production-min-32-chars'),
     'sessionTtlHours' => max(1, (int)envVal('SESSION_TTL_HOURS', '168')),
+    'allowOtpPreview' => strtolower(envVal('ALLOW_OTP_PREVIEW', 'false')) === 'true',
     'mongoUri' => $mongoUri,
     'mongoDb' => $mongoDb,
+    'mailApi' => [
+        'brevoKey' => envVal('BREVO_API_KEY', ''),
+        'resendKey' => envVal('RESEND_API_KEY', ''),
+        'webhookUrl' => envVal('MAIL_WEBHOOK_URL', ''),
+    ],
     'smtp' => [
         'host' => envVal('SMTP_HOST', ''),
         'port' => (int)envVal('SMTP_PORT', '587'),
         'secure' => strtolower(envVal('SMTP_SECURE', 'false')) === 'true',
         'user' => envVal('SMTP_USER', ''),
         'pass' => envVal('SMTP_PASS', ''),
-        'from' => envVal('SMTP_FROM', 'Stock. Go <no-reply@stockgo.local>'),
+        'from' => envVal('SMTP_FROM', 'StockGo <no-reply@stockgo.local>'),
     ],
 ];

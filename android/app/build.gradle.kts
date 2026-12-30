@@ -14,8 +14,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Replace with your live Render / Railway / VPS HTTPS URL before building release APK
-        buildConfigField("String", "STOCKGO_URL", "\"https://your-stockgo-app.onrender.com\"")
+        // Live Render HTTPS URL for StockGo
+        buildConfigField("String", "STOCKGO_URL", "\"https://my-meal-php.onrender.com\"")
     }
 
     buildTypes {
