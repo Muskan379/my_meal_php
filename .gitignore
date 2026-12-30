@@ -19,3 +19,12 @@ Thumbs.db
 *.tmp
 tests/.tmp*
 tests/.srv*
+
+# Android Studio build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab

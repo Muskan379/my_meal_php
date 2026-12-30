@@ -113,19 +113,23 @@ final class Mailer
                 "Content-Type: multipart/alternative; boundary=\"$boundary\"",
             ];
 
-            $body = implode("\r\n", $headers) . "\r\n\r\n"
+            $messageData = implode("\r\n", $headers) . "\r\n\r\n"
                 . "--$boundary\r\n"
                 . "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
                 . $text . "\r\n\r\n"
                 . "--$boundary\r\n"
                 . "Content-Type: text/html; charset=UTF-8\r\n\r\n"
                 . $html . "\r\n\r\n"
-                . "--$boundary--\r\n.";
+                . "--$boundary--";
 
-            fwrite($socket, str_replace("\n.", "\n..", $body) . "\r\n");
+            $normalized = str_replace(["\r\n", "\r"], "\n", $messageData);
+            $normalized = str_replace("\n", "\r\n", $normalized);
+            $stuffed = str_replace("\r\n.", "\r\n..", $normalized);
+
+            fwrite($socket, $stuffed . "\r\n.\r\n");
             $dataResp = $read();
             if ((int)substr($dataResp, 0, 3) !== 250) {
-                throw new RuntimeException(trim($dataResp));
+                throw new RuntimeException($dataResp !== '' ? trim($dataResp) : 'SMTP DATA timed out or closed without 250 reply');
             }
             fwrite($socket, "QUIT\r\n");
         } finally {

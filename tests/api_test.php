@@ -72,7 +72,7 @@ echo "Running Stock. Go PHP + MongoDB E2E Suite against $baseUrl\n\n";
 try {
     // 1. Static HTML & Health check
     $home = httpCall('GET', '/');
-    assertTrue($home['status'] === 200 && str_contains($home['raw'], 'Stock. Go'), 'GET / serves public/index.html');
+    assertTrue($home['status'] === 200 && str_contains($home['raw'], 'StockGo'), 'GET / serves public/index.html');
 
     $health = httpCall('GET', '/api/health');
     assertTrue($health['status'] === 200 && ($health['json']['status'] ?? '') === 'ok' && ($health['json']['engine'] ?? '') === 'mongodb' && ($health['json']['db'] ?? '') === 'connected', 'GET /api/health returns MongoDB ok');

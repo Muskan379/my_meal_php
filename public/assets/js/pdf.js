@@ -18,13 +18,13 @@ function runAutoTable(doc, config) {
   }
 }
 
-function docHeader(doc, title, subtitle, businessName = 'Stock. Go') {
+function docHeader(doc, title, subtitle, businessName = 'StockGo') {
   doc.setFillColor(...BRAND);
   doc.rect(0, 0, 210, 26, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
-  doc.text(businessName || 'Stock. Go', 14, 12);
+  doc.text(businessName || 'StockGo', 14, 12);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text('Inventory & Financial Management', 14, 19);
@@ -35,13 +35,13 @@ function docHeader(doc, title, subtitle, businessName = 'Stock. Go') {
   doc.setTextColor(0, 0, 0);
 }
 
-function docHeaderLandscape(doc, title, subtitle, businessName = 'Stock. Go') {
+function docHeaderLandscape(doc, title, subtitle, businessName = 'StockGo') {
   doc.setFillColor(...BRAND);
   doc.rect(0, 0, 297, 26, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
-  doc.text(businessName || 'Stock. Go', 14, 12);
+  doc.text(businessName || 'StockGo', 14, 12);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text('Inventory & Financial Management', 14, 19);
@@ -197,7 +197,7 @@ export function exportItemReportPDF(product, transactions, currency = '$') {
   doc.save(`stockgo-item-${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.pdf`);
 }
 
-export function exportFinancialReportPDF(analytics, currency = '$', businessName = 'Stock. Go', title = 'Financial & Profit Report') {
+export function exportFinancialReportPDF(analytics, currency = '$', businessName = 'StockGo', title = 'Financial & Profit Report') {
   if (!analytics) return;
   const doc = createDoc();
   const s = analytics.summary;
@@ -243,7 +243,7 @@ export function exportFinancialReportPDF(analytics, currency = '$', businessName
   doc.save(`stockgo-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`);
 }
 
-export function exportSalesOrPurchasePDF(records, type = 'sales', currency = '$', businessName = 'Stock. Go') {
+export function exportSalesOrPurchasePDF(records, type = 'sales', currency = '$', businessName = 'StockGo') {
   const doc = createDoc({ orientation: 'landscape' });
   const isSales = type === 'sales';
   docHeaderLandscape(doc, isSales ? 'Sales & Profit Report' : 'Purchase Report', `${records.length} records`, businessName);

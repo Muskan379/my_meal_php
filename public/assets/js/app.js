@@ -1,4 +1,4 @@
-import { icon } from './icons.js';
+import { icon, brandLogo } from './icons.js';
 import { escapeHtml, toast } from './ui.js';
 import { subscribeAuth, getAuthState, refreshSession, logout } from './auth.js';
 import { subscribeStore, getStoreState, refreshAllData, resetStore } from './store.js';
@@ -46,7 +46,7 @@ function getAlertsCount(store) {
 
 function renderShell(auth, store) {
   const alertsCount = getAlertsCount(store);
-  const businessName = store.settings.businessName || auth.business?.name || 'Stock. Go';
+  const businessName = store.settings.businessName || auth.business?.name || 'StockGo';
   const activeNav = NAV.find((n) => n.id === activeView) || NAV[0];
   const initials = (auth.user?.name || 'SG').trim().slice(0, 2).toUpperCase();
 
@@ -55,9 +55,9 @@ function renderShell(auth, store) {
       <div class="sidebar-backdrop ${mobileNavOpen ? 'visible' : ''}" id="sidebar-backdrop"></div>
       <aside class="sidebar ${mobileNavOpen ? 'open' : ''}" id="app-sidebar">
         <div class="brand">
-          <div class="brand-badge">SG</div>
+          <div class="brand-badge logo-only">${brandLogo(38)}</div>
           <div>
-            <div class="brand-name">Stock. Go</div>
+            <div class="brand-name">StockGo</div>
             <div class="brand-sub">${escapeHtml(businessName)}</div>
           </div>
           <button type="button" class="sidebar-close" id="sidebar-close" aria-label="Close navigation">${icon('x', 18)}</button>
@@ -83,9 +83,9 @@ function renderShell(auth, store) {
 
       <div class="main-area">
         <header class="topbar">
-          <div>
+          <div class="topbar-title">
             <strong>${escapeHtml(businessName)}</strong>
-            <span class="muted"> · ${escapeHtml(activeNav.label)}</span>
+            <span class="muted">· ${escapeHtml(activeNav.label)}</span>
           </div>
           <div class="topbar-meta">
             ${alertsCount > 0
@@ -176,7 +176,7 @@ function renderApp() {
   if (auth.loading) {
     shellMounted = false;
     authMounted = false;
-    root.innerHTML = '<div class="auth-loading"><div class="brand-badge">SG</div><span>Checking secure session...</span></div>';
+    root.innerHTML = `<div class="auth-loading">${brandLogo(44)}<span>Checking secure session...</span></div>`;
     return;
   }
 

@@ -19,9 +19,11 @@ if ($target !== false && $publicRoot !== false && str_starts_with($target, $publ
         'css' => 'text/css; charset=utf-8',
         'js' => 'application/javascript; charset=utf-8',
         'mjs' => 'application/javascript; charset=utf-8',
+        'webmanifest' => 'application/manifest+json; charset=utf-8',
         'svg' => 'image/svg+xml',
         'png' => 'image/png',
         'jpg' => 'image/jpeg',
+        'ico' => 'image/x-icon',
         'json' => 'application/json; charset=utf-8',
     ];
     if (isset($mimes[$ext])) {
@@ -31,8 +33,8 @@ if ($target !== false && $publicRoot !== false && str_starts_with($target, $publ
     $mtime = @filemtime($target) ?: 0;
     $size = @filesize($target) ?: 0;
     $etag = '"' . md5($target . '|' . $mtime . '|' . $size) . '"';
-    $maxAge = str_contains($uriPath, '/assets/vendor/') ? 86400 : 3600;
-    header("Cache-Control: public, max-age=$maxAge");
+    $maxAge = str_contains($uriPath, '/assets/vendor/') ? 86400 : 0;
+    header($maxAge > 0 ? "Cache-Control: public, max-age=$maxAge" : 'Cache-Control: no-cache, must-revalidate');
     header("ETag: $etag");
     if ($mtime > 0) {
         header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');

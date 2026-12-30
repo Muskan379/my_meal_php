@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+tests
+android
+*.log
+*.tmp
+README.md
+DEPLOY_ANDROID.md

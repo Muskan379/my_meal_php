@@ -128,7 +128,7 @@ export async function restoreBackup(jsonText) {
   }
   const d = parsed.data;
   if (!d || !Array.isArray(d.products)) {
-    return { ok: false, error: 'This file is not a Stock. Go backup file.' };
+    return { ok: false, error: 'This file is not a StockGo backup file.' };
   }
   try {
     const res = await apiFetch('/api/backup/restore', {

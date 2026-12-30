@@ -23,7 +23,7 @@ const PERIODS = [
 
 export function renderAnalytics(container, { state, auth }) {
   const currency = state.settings.currency || '₹';
-  const businessName = state.settings.businessName || auth.business?.name || 'Stock. Go';
+  const businessName = state.settings.businessName || auth.business?.name || 'StockGo';
   const local = container._analyticsLocal || {
     period: 'monthly',
     from: '',

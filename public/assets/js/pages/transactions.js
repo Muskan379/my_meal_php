@@ -215,7 +215,7 @@ export function renderTransactions(container, { state, auth }) {
       toast('Transactions exported to CSV');
     });
     container.querySelector('#txn-pdf-btn').addEventListener('click', () => {
-      exportTransactionsPDF(items, 'Stock. Go — Transactions Ledger', currency);
+      exportTransactionsPDF(items, 'StockGo — Transactions Ledger', currency);
     });
 
     container.querySelectorAll('[data-settle-txn]').forEach((btn) => {

@@ -43,13 +43,17 @@ function envVal(string $key, string $default = ''): string
     return isset($_ENV[$key]) && $_ENV[$key] !== '' ? (string)$_ENV[$key] : $default;
 }
 
+$mongoUri = envVal('MONGO_URI', envVal('MONGO_URL', 'mongodb://127.0.0.1:27017/stockgo'));
+$uriPathDb = trim((string)(parse_url($mongoUri, PHP_URL_PATH) ?: ''), '/');
+$mongoDb = envVal('MONGO_DB', $uriPathDb !== '' ? $uriPathDb : 'stockgo');
+
 return [
     'appEnv' => envVal('APP_ENV', 'development'),
     'appUrl' => rtrim(envVal('APP_URL', 'http://localhost:8000'), '/'),
     'appSecret' => envVal('APP_SECRET', 'stockgo-dev-secret-change-in-production-min-32-chars'),
     'sessionTtlHours' => max(1, (int)envVal('SESSION_TTL_HOURS', '168')),
-    'mongoUri' => envVal('MONGO_URI', 'mongodb://127.0.0.1:27017'),
-    'mongoDb' => envVal('MONGO_DB', 'stockgo'),
+    'mongoUri' => $mongoUri,
+    'mongoDb' => $mongoDb,
     'smtp' => [
         'host' => envVal('SMTP_HOST', ''),
         'port' => (int)envVal('SMTP_PORT', '587'),

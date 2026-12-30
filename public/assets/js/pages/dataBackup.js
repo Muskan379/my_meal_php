@@ -89,7 +89,7 @@ export function renderDataBackup(container, { state, auth }) {
             <div class="data-icon ${isOwner ? '' : 'danger'}">${icon(isOwner ? 'shield-check' : 'shield-alert', 20)}</div>
             <h3>Restore from JSON Backup</h3>
             <p>${isOwner
-              ? 'Replace current business inventory, categories, transactions, and expenses from a previously downloaded Stock. Go JSON backup.'
+              ? 'Replace current business inventory, categories, transactions, and expenses from a previously downloaded StockGo JSON backup.'
               : 'Only Business Owners (Admins) can perform a full database restore.'}</p>
             ${isOwner ? `
               <label class="btn btn-ghost" style="cursor:pointer">

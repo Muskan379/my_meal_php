@@ -260,13 +260,6 @@ export function renderSettings(container, { state, auth, onLoggedOut }) {
           </div>
         ` : ''}
 
-        <div class="card" style="margin-top:18px">
-          <div class="card-head"><h3>About Stock. Go</h3></div>
-          <ul class="about-list">
-            <li><strong>Stack:</strong> PHP 8.6 REST API + MongoDB + HTML/CSS + Vanilla JavaScript</li>
-            <li><strong>Security:</strong> Bcrypt password hashing, 6-digit Email OTP verification &amp; passwordless login, HMAC-SHA256 HTTP-only session tokens, multi-tenant business isolation, and 2-Admin OTP authorization.</li>
-          </ul>
-        </div>
       </div>
     `;
 

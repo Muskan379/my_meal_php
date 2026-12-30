@@ -21,7 +21,7 @@ const REPORT_TABS = [
 
 export function renderReports(container, { state, auth }) {
   const currency = state.settings.currency || '₹';
-  const businessName = state.settings.businessName || auth.business?.name || 'Stock. Go';
+  const businessName = state.settings.businessName || auth.business?.name || 'StockGo';
 
   const local = container._reportsLocal || {
     tab: 'financial',
